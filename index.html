@@ -1,32 +1,227 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-
 <head>
-    <meta charset="UTF-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>JARVIS - Virtual Assistant</title>
-    <link rel="shortcut icon" href="avatar.png" type="image/x-icon">
-    <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0}</style>
+<title>Jarvis assistant</title>
+<style>
+html{color-scheme:dark}
+:root{--c:#48e5ff;--dim:#1b6f86;--bg:#02080d;--warn:#ffb648}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:radial-gradient(circle at 50% 40%,#072433,var(--bg) 70%);color:#cdf6ff;font:14px/1.5 Consolas,"Courier New",monospace;min-height:100vh;overflow-x:hidden}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;background:linear-gradient(rgba(72,229,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(72,229,255,.05) 1px,transparent 1px);background-size:40px 40px}
+header{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:14px 20px;letter-spacing:4px;color:var(--c);position:relative}
+main{display:grid;grid-template-columns:260px 1fr 320px;gap:16px;padding:0 16px 16px;position:relative}
+@media(max-width:950px){main{grid-template-columns:1fr}.center{order:-1}}
+.panel{border:1px solid var(--dim);background:rgba(10,50,68,.28);padding:12px;box-shadow:0 0 18px rgba(72,229,255,.12) inset;margin-bottom:14px}
+h2{font-size:12px;letter-spacing:3px;color:var(--c);margin-bottom:8px}
+.center{display:flex;flex-direction:column;align-items:center}
+canvas{width:100%;max-width:560px;aspect-ratio:1;filter:drop-shadow(0 0 12px rgba(72,229,255,.6))}
+#state{letter-spacing:6px;color:var(--c);font-size:18px;text-align:center}
+#caption{min-height:48px;text-align:center;max-width:560px;margin-top:6px}
+button,select,input{font:inherit;background:#06202c;color:#cdf6ff;border:1px solid var(--dim);padding:8px 12px}
+button{cursor:pointer}button:hover,button:focus-visible{border-color:var(--c);color:var(--c)}
+#start{margin:10px;padding:12px 28px;letter-spacing:3px;border-color:var(--c)}
+#ask{display:none;border:1px solid var(--warn);padding:12px;text-align:center;margin:8px;color:var(--warn)}
+#ask button{margin:8px 4px 0}
+#log{height:300px;overflow:auto}#log p{margin-bottom:6px}.you{color:#fff}.jar{color:var(--c)}
+form{display:flex;gap:6px;margin-top:8px}input{flex:1;min-width:0}
+.row{display:flex;justify-content:space-between;gap:8px;margin-bottom:4px;align-items:center}
+.row button{padding:1px 8px;font-size:12px}
+#open a{display:block;color:var(--warn);text-align:center;margin:8px}
+ul{list-style:none;font-size:12px}
+meter{width:100%}
+</style>
+<header><strong>J.A.R.V.I.S</strong><span id="clock"></span></header>
+<main>
+<section>
+  <div class="panel"><h2>SYSTEM</h2>
+    <div class="row"><span>Microphone</span><span id="micS">OFF</span></div>
+    <div class="row"><span>Battery</span><span id="bat">--</span></div>
+    <div class="row"><span>Network</span><span id="net">--</span></div>
+    <div class="row"><span>Mic level</span></div><meter id="lvl" min="0" max="1" value="0"></meter>
+    <div class="row"><span>Clap strength needed</span></div>
+    <input type="range" id="sens" min="0.1" max="0.8" step="0.05" value="0.3" style="width:100%" aria-label="Clap strength needed">
+    <div class="row"><span>My accent</span><select id="lang"><option value="en-IN">South Asian</option><option value="en-US">American</option><option value="en-GB">British</option></select></div>
+  </div>
+  <div class="panel"><h2>APP ACCESS</h2><div id="perms"></div></div>
+</section>
+<section class="center">
+  <canvas id="holo" width="700" height="700" role="img" aria-label="Holographic sphere"></canvas>
+  <div id="state">OFFLINE</div>
+  <div id="caption">Press INITIALIZE and allow the microphone. If the page reloads, press it again.</div>
+  <button id="start">INITIALIZE</button>
+  <button id="talk" hidden style="padding:14px 34px;margin:10px;letter-spacing:3px">TAP TO TALK</button>
+  <div id="ask"><div id="askText"></div><button id="yes">Yes, allow</button><button id="no">No</button></div>
+  <div id="open"></div>
+</section>
+<section>
+  <div class="panel"><h2>CONVERSATION</h2><div id="log" aria-live="polite"></div>
+    <form id="form"><input id="text" placeholder="Or type a command" aria-label="Command"><button>Send</button></form></div>
+  <div class="panel"><h2>COMMANDS</h2><ul>
+    <li>Clap twice, or say "Jarvis"</li><li>Open YouTube / Gmail / WhatsApp</li><li>Play lofi music on YouTube</li>
+    <li>Search for Nepal news</li><li>Send WhatsApp message I am coming</li><li>What is the time / date</li>
+    <li>What is the weather</li><li>Set a timer for 5 minutes</li><li>Calculate 25 times 4</li>
+    <li>Remember buy milk / Read my notes</li><li>Remove access to YouTube</li><li>Go to sleep</li></ul></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('jv_'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('jv_'+k,JSON.stringify(v))}catch(e){}}};
+const APPS={youtube:['YouTube','https://www.youtube.com'],google:['Google','https://www.google.com'],gmail:['Gmail','https://mail.google.com'],whatsapp:['WhatsApp','https://web.whatsapp.com'],facebook:['Facebook','https://www.facebook.com'],instagram:['Instagram','https://www.instagram.com'],maps:['Maps','https://maps.google.com'],calendar:['Calendar','https://calendar.google.com'],spotify:['Spotify','https://open.spotify.com'],github:['GitHub','https://github.com']};
+const PHONE=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+let mic=null,ac=null,timer=null,opening=false,perms=store.get('perms',{}),pending=null,awakeUntil=0,speaking=false,running=false,rec=null,level=0,mode='offline';
 
-</head>
+function setMode(m){mode=m;$('state').textContent=m.toUpperCase()}
+function log(who,t){const p=document.createElement('p');p.className=who==='You'?'you':'jar';p.textContent=who+': '+t;$('log').appendChild(p);$('log').scrollTop=1e9}
+const awake=()=>Date.now()<awakeUntil;
+const wake=()=>{awakeUntil=Date.now()+40000};
 
-<body>
-    <section class="main">
-        <div class="image-container">
-            <div class="image">
-                <img src="giphy.gif" alt="image">
-            </div>
-            <h1>J A R V I S</h1>
-            <p>I m a Virtual Assistant JARVIS, How may i help you?</p>
-        </div>
-        <div class="input">
-            <button class="talk"><i class="fas fa-microphone-alt"></i></button>
-            <h1 class="content"> Click here to speak</h1>
-        </div>
-    </section>
-    <script src="app.js"></script>
-</body>
+/* Voice output */
+function pickVoice(){const v=speechSynthesis.getVoices();return v.find(x=>/UK English Male|Ryan|George|Daniel/i.test(x.name))||v.find(x=>x.lang==='en-GB')||v.find(x=>x.lang.startsWith('en'))}
+function say(t){
+  log('Jarvis',t);$('caption').textContent=t;
+  if(!window.speechSynthesis)return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(t),v=pickVoice();if(v)u.voice=v;u.rate=1.02;u.pitch=.85;
+  speaking=true;setMode('speaking');try{rec&&rec.abort()}catch(e){}
+  u.onend=u.onerror=()=>{if(speechSynthesis.speaking)return;speaking=false;if(awake())wake();setMode(running?(awake()?'listening':'standby'):'offline');listen()};
+  speechSynthesis.speak(u);
+}
+
+/* Voice input */
+function listen(){
+  if(!rec||!running||speaking)return;
+  if(PHONE){if(!awake()&&!pending){setupClap().catch(micError);return}stopClap()}
+  try{rec.start()}catch(e){}
+}
+function stopClap(){if(!mic)return;clearInterval(timer);mic.getTracks().forEach(t=>t.stop());mic=null;level=0;$('lvl').value=0}
+function micError(e){
+  const why={NotAllowedError:'Permission was refused. Open this link in Chrome or Safari (not inside the Claude app) and allow the microphone.',NotFoundError:'No microphone was found.',NotReadableError:'Another app is using the microphone. Close it and try again.'}[e&&e.name]||'This view cannot use the microphone. Open the link in Chrome or Safari.';
+  $('micS').textContent='BLOCKED';$('caption').textContent=why;
+}
+function setupRec(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){say('This browser cannot understand speech. Please use Google Chrome or Microsoft Edge. You can still type commands.');return}
+  rec=new SR();rec.lang=$('lang').value;rec.continuous=!PHONE;rec.interimResults=false;
+  rec.onresult=e=>{if(speaking)return;const t=e.results[e.results.length-1][0].transcript.trim();
+    if(/\bjarvis\b/i.test(t))wake();
+    if(awake()||pending){log('You',t);handle(t)}};
+  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){$('micS').textContent='BLOCKED';$('caption').textContent='Speech is blocked. Allow the microphone, then tap TAP TO TALK. You can also type.'}else if(e.error==='network'){$('caption').textContent='Speech recognition needs an internet connection.'}};
+  rec.onend=()=>setTimeout(listen,400);
+}
+
+/* Double clap */
+async function setupClap(){
+  if(mic||opening)return;opening=true;
+  try{
+  const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  mic=stream;ac=ac||new AudioContext();ac.resume();const an=ac.createAnalyser();an.fftSize=1024;ac.createMediaStreamSource(stream).connect(an);
+  const buf=new Float32Array(an.fftSize);let floor=.02,last=0,loud=false;
+  timer=setInterval(()=>{
+    an.getFloatTimeDomainData(buf);let peak=0;for(const s of buf)peak=Math.max(peak,Math.abs(s));
+    level=peak;$('lvl').value=peak;
+    const now=performance.now(),hit=peak>+$('sens').value&&peak>floor*4;
+    if(hit&&!loud&&!speaking){const gap=now-last;
+      if(gap>150&&gap<800){last=0;clapped()}else if(gap>=800)last=now}
+    loud=hit||peak>+$('sens').value*.6;
+    if(!hit)floor=floor*.97+peak*.03;
+  },15);
+  $('micS').textContent='ON';
+  }finally{opening=false}
+}
+function clapped(){wake();if(PHONE)stopClap();const h=new Date().getHours();say((h<12?'Good morning':h<17?'Good afternoon':'Good evening')+', sir. Jarvis is online. How can I help you?')}
+
+/* Permissions */
+function drawPerms(){const box=$('perms');box.innerHTML='';const keys=Object.keys(perms).filter(k=>perms[k]&&APPS[k]);
+  if(!keys.length){box.textContent='No access granted yet.';return}
+  for(const k of keys){const d=document.createElement('div');d.className='row';const b=document.createElement('button');b.textContent='Remove';b.onclick=()=>{delete perms[k];store.set('perms',perms);drawPerms()};d.append(APPS[k][0],b);box.appendChild(d)}}
+function need(key,action){
+  if(perms[key])return action();
+  const name=APPS[key][0];
+  pending={key,action};$('askText').textContent='Allow Jarvis to use '+name+'?';$('ask').style.display='block';
+  say('Sir, may I have access to '+name+'? Say yes or no.');wake();
+}
+function answer(ok){const p=pending;pending=null;$('ask').style.display='none';if(!p)return;
+  if(ok){perms[p.key]=true;store.set('perms',perms);drawPerms();p.action()}else say('Understood. I will not use it.')}
+$('yes').onclick=()=>answer(true);$('no').onclick=()=>answer(false);
+
+function openUrl(url,msg){
+  $('open').innerHTML='';
+  const w=window.open(url,'_blank');
+  if(w){w.opener=null;say(msg)}else{const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';a.textContent='Click here to open (or allow pop-ups for this page)';$('open').appendChild(a);say('Your browser blocked the window. Please click the link, or allow pop ups.')}
+}
+
+/* Commands */
+function calc(s){
+  s=s.replace(/plus/g,'+').replace(/minus/g,'-').replace(/multiplied by|times|into|\bx\b/g,'*').replace(/divided by|over/g,'/').replace(/\s+/g,'');
+  const m=s.match(/^(-?[\d.]+)([+\-*/])(-?[\d.]+)$/);if(!m)return null;
+  const a=+m[1],b=+m[3],r={'+':a+b,'-':a-b,'*':a*b,'/':a/b}[m[2]];return Number.isFinite(r)?Math.round(r*1e6)/1e6:null;
+}
+function handle(raw){
+  let t=raw.toLowerCase().replace(/\b(hey |ok |okay )?jarvis\b/g,'').replace(/[?!,]|\.$/g,'').replace(/^\s*(can you |could you |please )+/,'').replace(/ please$/,'').trim();
+  if(pending){if(/^(yes|yeah|sure|allow|okay|ok)\b/.test(t))return answer(true);if(/^(no|nope|deny|don't)\b/.test(t))return answer(false);pending=null;$('ask').style.display='none'}
+  wake();let m;
+  if(!t)return say('Yes, sir?');
+  if(/^(go to sleep|sleep|goodbye|bye|stop listening)/.test(t)){awakeUntil=0;return say('Going to standby. Clap twice when you need me.')}
+  if(m=t.match(/^(remove|revoke) access (to|from|of) (.+)/)){const k=Object.keys(APPS).find(k=>m[3].includes(k));if(k){delete perms[k];store.set('perms',perms);drawPerms();return say('Access removed.')}return say('I do not know that app.')}
+  if(m=t.match(/^send (a )?whatsapp( message)? (.+)/))return need('whatsapp',()=>openUrl('https://wa.me/?text='+encodeURIComponent(m[3]),'Choose the contact and press send, sir.'));
+  if(m=t.match(/^play (.+?)( on youtube)?$/))return need('youtube',()=>openUrl('https://www.youtube.com/results?search_query='+encodeURIComponent(m[1]),'Here are the results for '+m[1]+'. Choose the one you want.'));
+  if(m=t.match(/^(search( google)?( for)?|google) (.+)/))return need('google',()=>openUrl('https://www.google.com/search?q='+encodeURIComponent(m[4]),'Searching for '+m[4]));
+  if(m=t.match(/^(open|launch|start) (.+)/)){const n=m[2].replace(/\s/g,'');const k=Object.keys(APPS).find(k=>n.includes(k));return k?need(k,()=>openUrl(APPS[k][1],'Opening '+APPS[k][0])):say('I cannot open that one yet.')}
+  if(/weather/.test(t))return need('google',()=>openUrl('https://www.google.com/search?q=weather+today','Here is today\'s weather, sir.'));
+  if(m=t.match(/timer (for )?(\d+) ?(second|minute|hour)/)){const n=+m[2],ms=n*{second:1e3,minute:6e4,hour:36e5}[m[3]];if(ms>864e5)return say('Please choose less than one day.');setTimeout(()=>{wake();say(`Sir, your ${n} ${m[3]} timer is finished.`)},ms);return say(`Timer set for ${n} ${m[3]}${n>1?'s':''}. Keep this page open.`)}
+  if(m=t.match(/^remember (that )?(.+)/)){const n=store.get('notes',[]);n.push(m[2]);store.set('notes',n);return say('Noted.')}
+  if(/(read|show).*(notes)/.test(t)){const n=store.get('notes',[]);return say(n.length?'Your notes are: '+n.join('. '):'You have no notes.')}
+  if(/(clear|delete).*notes/.test(t)){store.set('notes',[]);return say('Notes cleared.')}
+  if(m=t.match(/^(calculate|what is|what's) (.+)/)){const r=calc(m[2]);if(r!==null)return say('The answer is '+r)}
+  if(/\btime\b/.test(t))return say('It is '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}));
+  if(/\bdate\b|what day/.test(t))return say('Today is '+new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}));
+  if(/who are you|your name/.test(t))return say('I am Jarvis, your personal assistant.');
+  if(/how are you/.test(t))return say('All systems are working well, sir.');
+  if(/^(hello|hi|hey)\b/.test(t))return say('Hello, sir.');
+  if(/thank/.test(t))return say('Always at your service.');
+  if(/joke/.test(t))return say('Why do programmers prefer dark mode? Because light attracts bugs.');
+  if(/help|what can you do/.test(t))return say('I can open apps, search, play videos, tell the time and weather, set timers, calculate, and keep notes.');
+  say('I do not know that command yet. Say search for, and then your question.');
+}
+
+/* Start */
+$('start').onclick=async()=>{
+  $('start').disabled=true;
+  if(window.speechSynthesis)speechSynthesis.speak(new SpeechSynthesisUtterance(' '));
+  try{const p=window.claude&&await window.claude.use('permissions');if(p)await p.request(['microphone','speech'])}catch(e){}
+  try{await setupClap()}catch(e){$('start').disabled=false;micError(e);return}
+  running=true;$('start').hidden=true;$('start').style.display='none';$('talk').hidden=false;setMode('standby');
+  setupRec();say('Systems ready. Clap twice, or tap to talk, sir.');
+};
+$('talk').onclick=()=>{wake();if(window.speechSynthesis)speechSynthesis.cancel();speaking=false;stopClap();setMode('listening');$('caption').textContent='Listening...';try{rec&&rec.start()}catch(e){}};
+$('lang').value=store.get('lang','en-IN');
+$('lang').onchange=e=>{store.set('lang',e.target.value);if(rec){rec.lang=e.target.value;try{rec.abort()}catch(x){}}};
+$('form').onsubmit=e=>{e.preventDefault();const v=$('text').value.trim();if(!v)return;$('text').value='';log('You',v);handle(v)};
+setInterval(()=>{$('clock').textContent=new Date().toLocaleString('en-GB');$('net').textContent=navigator.onLine?'ONLINE':'OFFLINE';if(mode==='listening'&&!awake()&&!pending)setMode('standby');if(mode==='standby'&&awake())setMode('listening')},500);
+navigator.getBattery&&navigator.getBattery().then(b=>{const f=()=>$('bat').textContent=Math.round(b.level*100)+'%';f();b.onlevelchange=f});
+drawPerms();
+
+/* Hologram */
+const cv=$('holo'),g=cv.getContext('2d'),N=520,pts=[];
+for(let i=0;i<N;i++){const y=1-2*(i+.5)/N,r=Math.sqrt(1-y*y),a=i*2.39996;pts.push([Math.cos(a)*r,y,Math.sin(a)*r])}
+let ang=0,amp=0;
+function draw(ts){
+  const speed={offline:.002,standby:.004,listening:.01,speaking:.016}[mode];
+  const target=mode==='speaking'?.12+.08*Math.sin(ts/90)*Math.sin(ts/37):level*.35;
+  amp+=(target-amp)*.2;ang+=speed;
+  g.clearRect(0,0,700,700);g.save();g.translate(350,350);
+  const col=pending?'255,182,72':'72,229,255';
+  pts.forEach((p,i)=>{const x=p[0]*Math.cos(ang)-p[2]*Math.sin(ang),z=p[0]*Math.sin(ang)+p[2]*Math.cos(ang);
+    const R=190*(1+amp*Math.sin(i*.7+ts/120));g.fillStyle=`rgba(${col},${.25+.7*(z+1)/2})`;g.beginPath();g.arc(x*R,p[1]*R,1.2+(z+1),0,7);g.fill()});
+  for(let k=0;k<3;k++){g.save();g.rotate(ang*(k%2?-1:1)*(1+k*.4)+k*2);g.strokeStyle=`rgba(${col},${.55-k*.12})`;g.lineWidth=2;g.setLineDash([[90,30],[4,14],[200,120]][k]);
+    g.beginPath();g.ellipse(0,0,240+k*42,(240+k*42)*(k===1?1:.42),0,0,7);g.stroke();g.restore()}
+  const gr=g.createRadialGradient(0,0,0,0,0,110+amp*200);gr.addColorStop(0,`rgba(${col},.55)`);gr.addColorStop(1,`rgba(${col},0)`);g.fillStyle=gr;g.beginPath();g.arc(0,0,110+amp*200,0,7);g.fill();
+  g.restore();requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
 
 </html>
